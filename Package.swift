@@ -34,6 +34,7 @@ let package = Package(
             targets: ["AppAuthCore"]),
         .library(
             name: "AppAuth",
+            type: .dynamic,
             targets: ["AppAuth"]),
         .library(
 	        name: "AppAuthEnterpriseUserAgent",
