@@ -18,7 +18,16 @@
 
 #import <XCTest/XCTest.h>
 
-#import "Source/OIDGrantTypes.h"
+#if SWIFT_PACKAGE
+@import AppAuthCore;
+#else
+#import "Source/AppAuthCore/OIDGrantTypes.h"
+#endif
+
+// Ignore warnings about "Use of GNU statement expression extension" which is raised by our use of
+// the XCTAssert___ macros.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wgnu"
 
 /*! @brief Unit tests for constants in @c OIDGrantTypes.m.
     @remarks Arguably not worth tests for this file, but adding them for consistency, and so that
@@ -45,3 +54,5 @@
 }
 
 @end
+
+#pragma GCC diagnostic pop

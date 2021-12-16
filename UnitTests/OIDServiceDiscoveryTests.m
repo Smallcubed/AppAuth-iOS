@@ -18,8 +18,17 @@
 
 #import "OIDServiceDiscoveryTests.h"
 
-#import "Source/OIDError.h"
-#import "Source/OIDServiceDiscovery.h"
+#if SWIFT_PACKAGE
+@import AppAuthCore;
+#else
+#import "Source/AppAuthCore/OIDError.h"
+#import "Source/AppAuthCore/OIDServiceDiscovery.h"
+#endif
+
+// Ignore warnings about "Use of GNU statement expression extension" which is raised by our use of
+// the XCTAssert___ macros.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wgnu"
 
 /*! Testing URL used when testing URL conversions. */
 static NSString *const kTestURL = @"http://www.google.com/";
@@ -30,10 +39,12 @@ static NSString *const kTestURLInvalid = @"abc";
 /*! Field keys associated with an OpenID Connect Discovery Document. */
 static NSString *const kIssuerKey = @"issuer";
 static NSString *const kAuthorizationEndpointKey = @"authorization_endpoint";
+static NSString *const kDeviceAuthorizationEndpointKey = @"device_authorization_endpoint";
 static NSString *const kTokenEndpointKey = @"token_endpoint";
 static NSString *const kUserinfoEndpointKey = @"userinfo_endpoint";
 static NSString *const kJWKSURLKey = @"jwks_uri";
 static NSString *const kRegistrationEndpointKey = @"registration_endpoint";
+static NSString *const kEndSessionEndpointKey = @"end_session_endpoint";
 static NSString *const kScopesSupportedKey = @"scopes_supported";
 static NSString *const kResponseTypesSupportedKey = @"response_types_supported";
 static NSString *const kResponseModesSupportedKey = @"response_modes_supported";
@@ -93,10 +104,12 @@ static NSString *const kOPTosURIKey = @"op_tos_uri";
   return @{
     kIssuerKey : @"http://www.example.com/issuer",
     kAuthorizationEndpointKey : @"http://www.example.com/authorization",
+    kDeviceAuthorizationEndpointKey : @"http://www.example.com/device",
     kTokenEndpointKey : @"http://www.example.com/token",
     kUserinfoEndpointKey : @"User Info Endpoint",
     kJWKSURLKey : @"http://www.example.com/jwks",
     kRegistrationEndpointKey : @"Registration Endpoint",
+    kEndSessionEndpointKey : @"https://www.example.com/logout",
     kScopesSupportedKey : @"Scopes Supported",
     kResponseTypesSupportedKey : @"Response Types Supported",
     kResponseModesSupportedKey : @"Response Modes Supported",
@@ -141,47 +154,62 @@ static NSString *const kOPTosURIKey = @"op_tos_uri";
 
 // from https://accounts.google.com/.well-known/openid-configuration
 static NSString *const kDiscoveryDocument =
-    @"{\"issuer\":\"https://accounts.google.com\",\"authorization_endpoint\":\"https://account"
-      "s.google.com/o/oauth2/v2/auth\",\"token_endpoint\":\"https://www.googleapis.com/oauth2/v4/to"
-      "ken\",\"userinfo_endpoint\":\"https://www.googleapis.com/oauth2/v3/userinfo\",\"revocation_e"
-      "ndpoint\":\"https://accounts.google.com/o/oauth2/revoke\",\"jwks_uri\":\"https://www.googlea"
-      "pis.com/oauth2/v3/certs\",\"response_types_supported\":[\"code\",\"token\",\"id_token\",\"co"
-      "de token\",\"code id_token\",\"token id_token\",\"code token id_token\",\"none\"],\"subject_"
-      "types_supported\":[\"public\"],\"id_token_signing_alg_values_supported\":[\"RS256\"],\"scope"
-      "s_supported\":[\"openid\",\"email\",\"profile\"],\"token_endpoint_auth_methods_supported\":["
-      "\"client_secret_post\",\"client_secret_basic\"],\"claims_supported\":[\"aud\",\"email\",\"em"
-      "ail_verified\",\"exp\",\"family_name\",\"given_name\",\"iat\",\"iss\",\"locale\",\"name\",\""
-      "picture\",\"sub\"]}";
+    @"{\"issuer\":\"https://accounts.google.com\",\"authorization_endpoint\":\"https://"
+    @"accounts.google.com/o/oauth2/v2/auth\",\"device_authorization_endpoint\":\"https://"
+    @"oauth2.googleapis.com/device/code\",\"token_endpoint\":\"https://oauth2.googleapis.com/"
+    @"token\",\"userinfo_endpoint\":\"https://openidconnect.googleapis.com/v1/"
+    @"userinfo\",\"revocation_endpoint\":\"https://oauth2.googleapis.com/"
+    @"revoke\",\"jwks_uri\":\"https://www.googleapis.com/oauth2/v3/"
+    @"certs\",\"response_types_supported\":[\"code\",\"token\",\"id_token\",\"codetoken\",\"codeid_"
+    @"token\",\"tokenid_token\",\"codetokenid_token\",\"none\"],\"subject_types_supported\":["
+    @"\"public\"],\"id_token_signing_alg_values_supported\":[\"RS256\"],\"scopes_supported\":["
+    @"\"openid\",\"email\",\"profile\"],\"token_endpoint_auth_methods_supported\":[\"client_secret_"
+    @"post\",\"client_secret_basic\"],\"claims_supported\":[\"aud\",\"email\",\"email_verified\","
+    @"\"exp\",\"family_name\",\"given_name\",\"iat\",\"iss\",\"locale\",\"name\",\"picture\","
+    @"\"sub\"],\"code_challenge_methods_supported\":[\"plain\",\"S256\"],\"grant_types_supported\":"
+    @"[\"authorization_code\",\"refresh_token\",\"urn:ietf:params:oauth:grant-type:device_code\","
+    @"\"urn:ietf:params:oauth:grant-type:jwt-bearer\"]}";
 
 // from https://accounts.google.com/.well-known/openid-configuration with authorization_endpoint
 // removed
 static NSString *const kDiscoveryDocumentMissingField =
-    @"{\"issuer\":\"https://accounts.google.com\",\"token_endpoint\":\"https://www.googleapis."
-      "com/oauth2/v4/to"
-      "ken\",\"userinfo_endpoint\":\"https://www.googleapis.com/oauth2/v3/userinfo\",\"revocation_e"
-      "ndpoint\":\"https://accounts.google.com/o/oauth2/revoke\",\"jwks_uri\":\"https://www.googlea"
-      "pis.com/oauth2/v3/certs\",\"response_types_supported\":[\"code\",\"token\",\"id_token\",\"co"
-      "de token\",\"code id_token\",\"token id_token\",\"code token id_token\",\"none\"],\"subject_"
-      "types_supported\":[\"public\"],\"id_token_signing_alg_values_supported\":[\"RS256\"],\"scope"
-      "s_supported\":[\"openid\",\"email\",\"profile\"],\"token_endpoint_auth_methods_supported\":["
-      "\"client_secret_post\",\"client_secret_basic\"],\"claims_supported\":[\"aud\",\"email\",\"em"
-      "ail_verified\",\"exp\",\"family_name\",\"given_name\",\"iat\",\"iss\",\"locale\",\"name\",\""
-      "picture\",\"sub\"]}";
+    @"{\"issuer\":\"https://accounts.google.com\",\"device_authorization_endpoint\":\"https://"
+    @"oauth2.googleapis.com/device/code\",\"token_endpoint\":\"https://oauth2.googleapis.com/"
+    @"token\",\"userinfo_endpoint\":\"https://openidconnect.googleapis.com/v1/"
+    @"userinfo\",\"revocation_endpoint\":\"https://oauth2.googleapis.com/"
+    @"revoke\",\"jwks_uri\":\"https://www.googleapis.com/oauth2/v3/"
+    @"certs\",\"response_types_supported\":[\"code\",\"token\",\"id_token\",\"codetoken\",\"codeid_"
+    @"token\",\"tokenid_token\",\"codetokenid_token\",\"none\"],\"subject_types_supported\":["
+    @"\"public\"],\"id_token_signing_alg_values_supported\":[\"RS256\"],\"scopes_supported\":["
+    @"\"openid\",\"email\",\"profile\"],\"token_endpoint_auth_methods_supported\":[\"client_secret_"
+    @"post\",\"client_secret_basic\"],\"claims_supported\":[\"aud\",\"email\",\"email_verified\","
+    @"\"exp\",\"family_name\",\"given_name\",\"iat\",\"iss\",\"locale\",\"name\",\"picture\","
+    @"\"sub\"],\"code_challenge_methods_supported\":[\"plain\",\"S256\"],\"grant_types_supported\":"
+    @"[\"authorization_code\",\"refresh_token\",\"urn:ietf:params:oauth:grant-type:device_code\","
+    @"\"urn:ietf:params:oauth:grant-type:jwt-bearer\"]}";
 
-  // from https://accounts.google.com/.well-known/openid-configuration with authorization_endpoint
-  // and token_endpoint set to JSON 'null'
+// from https://accounts.google.com/.well-known/openid-configuration with authorization_endpoint
+// and token_endpoint set to JSON 'null'
 static NSString *const kDiscoveryDocumentNullField =
-    @"{\"issuer\":\"https://accounts.google.com\",\"authorization_endpoint\":null,"
-      "\"token_endpoint\":null"
-      ",\"userinfo_endpoint\":\"https://www.googleapis.com/oauth2/v3/userinfo\",\"revocation_e"
-      "ndpoint\":\"https://accounts.google.com/o/oauth2/revoke\",\"jwks_uri\":\"https://www.googlea"
-      "pis.com/oauth2/v3/certs\",\"response_types_supported\":[\"code\",\"token\",\"id_token\",\"co"
-      "de token\",\"code id_token\",\"token id_token\",\"code token id_token\",\"none\"],\"subject_"
-      "types_supported\":[\"public\"],\"id_token_signing_alg_values_supported\":[\"RS256\"],\"scope"
-      "s_supported\":[\"openid\",\"email\",\"profile\"],\"token_endpoint_auth_methods_supported\":["
-      "\"client_secret_post\",\"client_secret_basic\"],\"claims_supported\":[\"aud\",\"email\",\"em"
-      "ail_verified\",\"exp\",\"family_name\",\"given_name\",\"iat\",\"iss\",\"locale\",\"name\",\""
-      "picture\",\"sub\"]}";
+    @"{\"issuer\":\"https://"
+    @"accounts.google.com\",\"authorization_endpoint\":null,\"device_authorization_endpoint\":"
+    @"\"https://oauth2.googleapis.com/device/"
+    @"code\",\"token_endpoint\":null,\"userinfo_endpoint\":\"https://openidconnect.googleapis.com/"
+    @"v1/userinfo\",\"revocation_endpoint\":\"https://oauth2.googleapis.com/"
+    @"revoke\",\"jwks_uri\":\"https://www.googleapis.com/oauth2/v3/"
+    @"certs\",\"response_types_supported\":[\"code\",\"token\",\"id_token\",\"codetoken\",\"codeid_"
+    @"token\",\"tokenid_token\",\"codetokenid_token\",\"none\"],\"subject_types_supported\":["
+    @"\"public\"],\"id_token_signing_alg_values_supported\":[\"RS256\"],\"scopes_supported\":["
+    @"\"openid\",\"email\",\"profile\"],\"token_endpoint_auth_methods_supported\":[\"client_secret_"
+    @"post\",\"client_secret_basic\"],\"claims_supported\":[\"aud\",\"email\",\"email_verified\","
+    @"\"exp\",\"family_name\",\"given_name\",\"iat\",\"iss\",\"locale\",\"name\",\"picture\","
+    @"\"sub\"],\"code_challenge_methods_supported\":[\"plain\",\"S256\"],\"grant_types_supported\":"
+    @"[\"authorization_code\",\"refresh_token\",\"urn:ietf:params:oauth:grant-type:device_code\","
+    @"\"urn:ietf:params:oauth:grant-type:jwt-bearer\"]}";
+
+static NSString *const kDiscoveryDocumentNotDictionary =
+    @"[\"code\",\"token\",\"id_token\",\"code token\",\"code id_token\",\"token id_token\",\"code to"
+    "ken id_token\",\"none\"]";
 
 /*! @brief Tests that URLs are handled properly when converted from the dictionary's string
         representation.
@@ -202,7 +230,7 @@ static NSString *const kDiscoveryDocumentNullField =
 
   NSURL *testPolicyURL = [NSURL URLWithString:kTestURL];
 
-  XCTAssertEqualObjects(discovery.OPPolicyURI, testPolicyURL);
+  XCTAssertEqualObjects(discovery.OPPolicyURI, testPolicyURL, @"");
 }
 
 /*! @brief Tests that we get an error when the document is not valid JSON.
@@ -213,8 +241,20 @@ static NSString *const kDiscoveryDocumentNullField =
   XCTAssertNil(discovery, @"When initializing a discovery document, it should not return an "
                           "instance if it is not valid JSON.");
   XCTAssertNotNil(error, @"There should be an error indicating we received bad JSON.");
-  XCTAssertEqualObjects(error.domain, OIDGeneralErrorDomain);
-  XCTAssertEqual(error.code, OIDErrorCodeJSONDeserializationError);
+  XCTAssertEqualObjects(error.domain, OIDGeneralErrorDomain, @"");
+  XCTAssertEqual(error.code, OIDErrorCodeJSONDeserializationError, @"");
+}
+
+/*! @brief Tests that we get an error when the root JSON object isn't a dictionary.
+ */
+- (void)testErrorWhenRootObjectNotNSDictionary {
+  NSError *error;
+  OIDServiceDiscovery *discovery = [[OIDServiceDiscovery alloc] initWithJSON:kDiscoveryDocumentNotDictionary error:&error];
+  XCTAssertNil(discovery, @"When initializing a discovery document, it should not return an "
+               "instance if the root JSON object is not a NSDictionary.");
+  XCTAssertNotNil(error, @"There should be an error indicating we received bad JSON.");
+  XCTAssertEqualObjects(error.domain, OIDGeneralErrorDomain, @"");
+  XCTAssertEqual(error.code, OIDErrorCodeInvalidDiscoveryDocument, @"");
 }
 
 /*! @brief Tests that we get an error when the required fields aren't in the source dictionary.
@@ -226,8 +266,8 @@ static NSString *const kDiscoveryDocumentNullField =
   XCTAssertNil(discovery, @"When initializing a discovery document, it should not return an "
                           "instance if there are missing required fields.");
   XCTAssertNotNil(error, @"There should be an error indicating we are missing required fields.");
-  XCTAssertEqualObjects(error.domain, OIDGeneralErrorDomain);
-  XCTAssertEqual(error.code, OIDErrorCodeInvalidDiscoveryDocument);
+  XCTAssertEqualObjects(error.domain, OIDGeneralErrorDomain, @"");
+  XCTAssertEqual(error.code, OIDErrorCodeInvalidDiscoveryDocument, @"");
 }
 
 /*! @brief Tests that we get an error when the required fields aren't in the source dictionary.
@@ -239,8 +279,8 @@ static NSString *const kDiscoveryDocumentNullField =
   XCTAssertNil(discovery, @"When initializing a discovery document with JSON, it should not return"
                           " an instance if there are missing required fields.");
   XCTAssertNotNil(error, @"There should be an error indicating we are missing required fields.");
-  XCTAssertEqualObjects(error.domain, OIDGeneralErrorDomain);
-  XCTAssertEqual(error.code, OIDErrorCodeInvalidDiscoveryDocument);
+  XCTAssertEqualObjects(error.domain, OIDGeneralErrorDomain, @"");
+  XCTAssertEqual(error.code, OIDErrorCodeInvalidDiscoveryDocument, @"");
 }
 
 /*! @brief Tests that we do not get an error, and we do get an instance of
@@ -276,8 +316,8 @@ static NSString *const kDiscoveryDocumentNullField =
                @"When initializing a discovery document, it should not return an  instance if there"
                    " are missing required fields.");
   XCTAssertNotNil(error, @"There should be an error indicating we are missing required fields.");
-  XCTAssertEqualObjects(error.domain, OIDGeneralErrorDomain);
-  XCTAssertEqual(error.code, OIDErrorCodeInvalidDiscoveryDocument);
+  XCTAssertEqualObjects(error.domain, OIDGeneralErrorDomain, @"");
+  XCTAssertEqual(error.code, OIDErrorCodeInvalidDiscoveryDocument, @"");
 }
 
 /*! @brief Tests that we get an error when null is passed in through JSON.
@@ -290,8 +330,8 @@ static NSString *const kDiscoveryDocumentNullField =
   XCTAssertNil(discovery, @"When initializing a discovery document, it should not return an "
                           "instance if there are missing required fields.");
   XCTAssertNotNil(error, @"There should be an error indicating we are missing required fields.");
-  XCTAssertEqualObjects(error.domain, OIDGeneralErrorDomain);
-  XCTAssertEqual(error.code, OIDErrorCodeInvalidDiscoveryDocument);
+  XCTAssertEqualObjects(error.domain, OIDGeneralErrorDomain, @"");
+  XCTAssertEqual(error.code, OIDErrorCodeInvalidDiscoveryDocument, @"");
 }
 
 /*! @brief Tests that the JSON String version results in a valid object.
@@ -304,7 +344,7 @@ static NSString *const kDiscoveryDocumentNullField =
                               "valid object");
   XCTAssertNil(error, @"There should not be any errors.");
   XCTAssertEqualObjects(discovery.authorizationEndpoint,
-                        [[self class] googleDiscoveryAuthorizationEndpoint]);
+                        [[self class] googleDiscoveryAuthorizationEndpoint], @"");
 }
 
 /*! @brief Tests that the JSON NSData version results in a valid object.
@@ -318,7 +358,7 @@ static NSString *const kDiscoveryDocumentNullField =
                               "valid object");
   XCTAssertNil(error, @"There should not be any errors.");
   XCTAssertEqualObjects(discovery.authorizationEndpoint,
-                        [[self class] googleDiscoveryAuthorizationEndpoint]);
+                        [[self class] googleDiscoveryAuthorizationEndpoint], @"");
 }
 
 /*! @brief Tests that initialising with the dictionary initialiser and the JSON initialiser result
@@ -344,8 +384,8 @@ static NSString *const kDiscoveryDocumentNullField =
   XCTAssertNotNil(discovery2, @"Discovery document should initialize.");
   XCTAssertNil(error, @"There should not be any errors.");
 
-  XCTAssertEqualObjects(discovery.discoveryDictionary, discovery2.discoveryDictionary);
-  XCTAssertEqualObjects(discovery, discovery2);
+  XCTAssertEqualObjects(discovery.discoveryDictionary, discovery2.discoveryDictionary, @"");
+  XCTAssertEqualObjects(discovery, discovery2, @"");
 }
 
 
@@ -374,7 +414,7 @@ static NSString *const kDiscoveryDocumentNullField =
   NSData *data = [NSKeyedArchiver archivedDataWithRootObject:discovery];
   OIDServiceDiscovery *unarchived = [NSKeyedUnarchiver unarchiveObjectWithData:data];
 
-  XCTAssertEqualObjects(discovery.discoveryDictionary, unarchived.discoveryDictionary);
+  XCTAssertEqualObjects(discovery.discoveryDictionary, unarchived.discoveryDictionary, @"");
 }
 
 /*! @brief Tests the NSCopying implementation by round-tripping an instance through the copying
@@ -390,7 +430,7 @@ static NSString *const kDiscoveryDocumentNullField =
 
   OIDServiceDiscovery *unarchived = [discovery copy];
 
-  XCTAssertEqualObjects(discovery.discoveryDictionary, unarchived.discoveryDictionary);
+  XCTAssertEqualObjects(discovery.discoveryDictionary, unarchived.discoveryDictionary, @"");
 }
 
 #pragma mark - Field Mappings
@@ -460,62 +500,66 @@ static NSString *const kDiscoveryDocumentNullField =
   XCTAssertEqualObjects(discovery._field_, [NSURL URLWithString:_test_value_]);                    \
 }
 
-TestURLFieldBackedBy(issuer, kIssuerKey, kTestURL);
-TestURLFieldBackedBy(authorizationEndpoint, kAuthorizationEndpointKey, kTestURL);
-TestURLFieldBackedBy(tokenEndpoint, kTokenEndpointKey, kTestURL);
-TestURLFieldBackedBy(userinfoEndpoint, kUserinfoEndpointKey, kTestURL);
-TestURLFieldBackedBy(jwksURL, kJWKSURLKey, kTestURL);
-TestURLFieldBackedBy(registrationEndpoint, kRegistrationEndpointKey, kTestURL);
-TestFieldBackedBy(scopesSupported, kScopesSupportedKey, @"Scopes Supported");
-TestFieldBackedBy(responseTypesSupported, kResponseTypesSupportedKey, @"Response Types Supported");
-TestFieldBackedBy(responseModesSupported, kResponseModesSupportedKey, @"Response Modes Supported");
-TestFieldBackedBy(grantTypesSupported, kGrantTypesSupportedKey, @"Grant Types Supported");
-TestFieldBackedBy(acrValuesSupported, kACRValuesSupportedKey, @"ACR Values Supported");
-TestFieldBackedBy(subjectTypesSupported, kSubjectTypesSupportedKey, @"Subject Types Supported");
+TestURLFieldBackedBy(issuer, kIssuerKey, kTestURL)
+TestURLFieldBackedBy(authorizationEndpoint, kAuthorizationEndpointKey, kTestURL)
+TestURLFieldBackedBy(deviceAuthorizationEndpoint, kDeviceAuthorizationEndpointKey, kTestURL)
+TestURLFieldBackedBy(tokenEndpoint, kTokenEndpointKey, kTestURL)
+TestURLFieldBackedBy(userinfoEndpoint, kUserinfoEndpointKey, kTestURL)
+TestURLFieldBackedBy(jwksURL, kJWKSURLKey, kTestURL)
+TestURLFieldBackedBy(registrationEndpoint, kRegistrationEndpointKey, kTestURL)
+TestURLFieldBackedBy(endSessionEndpoint, kEndSessionEndpointKey, kTestURL)
+TestFieldBackedBy(scopesSupported, kScopesSupportedKey, @"Scopes Supported")
+TestFieldBackedBy(responseTypesSupported, kResponseTypesSupportedKey, @"Response Types Supported")
+TestFieldBackedBy(responseModesSupported, kResponseModesSupportedKey, @"Response Modes Supported")
+TestFieldBackedBy(grantTypesSupported, kGrantTypesSupportedKey, @"Grant Types Supported")
+TestFieldBackedBy(acrValuesSupported, kACRValuesSupportedKey, @"ACR Values Supported")
+TestFieldBackedBy(subjectTypesSupported, kSubjectTypesSupportedKey, @"Subject Types Supported")
 TestFieldBackedBy(IDTokenSigningAlgorithmValuesSupported,
                   kIDTokenSigningAlgorithmValuesSupportedKey,
-                  @"Token Signing Algorithm Values Supported");
+                  @"Token Signing Algorithm Values Supported")
 TestFieldBackedBy(IDTokenEncryptionAlgorithmValuesSupported,
                   kIDTokenEncryptionAlgorithmValuesSupportedKey,
-                  @"Token Encryption Algorithm Values Supported");
+                  @"Token Encryption Algorithm Values Supported")
 TestFieldBackedBy(IDTokenEncryptionEncodingValuesSupported,
                   kIDTokenEncryptionEncodingValuesSupportedKey,
-                  @"token Encryption Encoding Values Supported");
+                  @"token Encryption Encoding Values Supported")
 TestFieldBackedBy(userinfoSigningAlgorithmValuesSupported,
                   kUserinfoSigningAlgorithmValuesSupportedKey,
-                  @"User Info Signing Algorithm Values Supported");
+                  @"User Info Signing Algorithm Values Supported")
 TestFieldBackedBy(userinfoEncryptionAlgorithmValuesSupported,
                   kUserinfoEncryptionAlgorithmValuesSupportedKey,
-                  @"User Info Encryption Algorithm Values Supported");
+                  @"User Info Encryption Algorithm Values Supported")
 TestFieldBackedBy(userinfoEncryptionEncodingValuesSupported,
                   kUserinfoEncryptionEncodingValuesSupportedKey,
-                  @"User Info Encryption Encoding Values Supported");
+                  @"User Info Encryption Encoding Values Supported")
 TestFieldBackedBy(requestObjectSigningAlgorithmValuesSupported,
                   kRequestObjectSigningAlgorithmValuesSupportedKey,
-                  @"Request Object Signing Algorithm Values Supported");
+                  @"Request Object Signing Algorithm Values Supported")
 TestFieldBackedBy(requestObjectEncryptionAlgorithmValuesSupported,
                   kRequestObjectEncryptionAlgorithmValuesSupportedKey,
-                  @"Reqest Object Encryption Algorithm Values Supported");
+                  @"Reqest Object Encryption Algorithm Values Supported")
 TestFieldBackedBy(requestObjectEncryptionEncodingValuesSupported,
                   kRequestObjectEncryptionEncodingValuesSupported,
-                  @"Request Object Encryption Encoding Values Supported");
+                  @"Request Object Encryption Encoding Values Supported")
 TestFieldBackedBy(tokenEndpointAuthMethodsSupported,
                   kTokenEndpointAuthMethodsSupportedKey,
-                  @"Token Endpoint Auth Methods Supported");
+                  @"Token Endpoint Auth Methods Supported")
 TestFieldBackedBy(tokenEndpointAuthSigningAlgorithmValuesSupported,
                   kTokenEndpointAuthSigningAlgorithmValuesSupportedKey,
-                  @"Token Endpoint Auth Signing Algorithm Values Supported");
-TestFieldBackedBy(displayValuesSupported, kDisplayValuesSupportedKey, @"Display Values Supported");
-TestFieldBackedBy(claimTypesSupported, kClaimTypesSupportedKey, @"Claim Types Supported");
-TestFieldBackedBy(claimsSupported, kClaimsSupportedKey, @"Claims Supported");
-TestURLFieldBackedBy(serviceDocumentation, kServiceDocumentationKey, kTestURL);
-TestFieldBackedBy(claimsLocalesSupported, kClaimsLocalesSupportedKey, @"Claims Locales Supported");
-TestFieldBackedBy(UILocalesSupported, kUILocalesSupportedKey, @"UI Locales Supported");
-TestBooleanFieldBackedBy(claimsParameterSupported, kClaimsParameterSupportedKey, YES);
-TestBooleanFieldBackedBy(requestParameterSupported, kRequestParameterSupportedKey, YES);
-TestBooleanFieldBackedBy(requestURIParameterSupported, kRequestURIParameterSupportedKey, NO);
-TestBooleanFieldBackedBy(requireRequestURIRegistration, kRequireRequestURIRegistrationKey, YES);
-TestURLFieldBackedBy(OPPolicyURI, kOPPolicyURIKey, kTestURL);
-TestURLFieldBackedBy(OPTosURI, kOPTosURIKey, kTestURL);
+                  @"Token Endpoint Auth Signing Algorithm Values Supported")
+TestFieldBackedBy(displayValuesSupported, kDisplayValuesSupportedKey, @"Display Values Supported")
+TestFieldBackedBy(claimTypesSupported, kClaimTypesSupportedKey, @"Claim Types Supported")
+TestFieldBackedBy(claimsSupported, kClaimsSupportedKey, @"Claims Supported")
+TestURLFieldBackedBy(serviceDocumentation, kServiceDocumentationKey, kTestURL)
+TestFieldBackedBy(claimsLocalesSupported, kClaimsLocalesSupportedKey, @"Claims Locales Supported")
+TestFieldBackedBy(UILocalesSupported, kUILocalesSupportedKey, @"UI Locales Supported")
+TestBooleanFieldBackedBy(claimsParameterSupported, kClaimsParameterSupportedKey, YES)
+TestBooleanFieldBackedBy(requestParameterSupported, kRequestParameterSupportedKey, YES)
+TestBooleanFieldBackedBy(requestURIParameterSupported, kRequestURIParameterSupportedKey, NO)
+TestBooleanFieldBackedBy(requireRequestURIRegistration, kRequireRequestURIRegistrationKey, YES)
+TestURLFieldBackedBy(OPPolicyURI, kOPPolicyURIKey, kTestURL)
+TestURLFieldBackedBy(OPTosURI, kOPTosURIKey, kTestURL)
 
 @end
+
+#pragma GCC diagnostic pop

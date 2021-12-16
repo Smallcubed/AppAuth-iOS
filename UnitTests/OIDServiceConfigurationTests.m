@@ -21,10 +21,20 @@
 #import <objc/runtime.h>
 
 #import "OIDServiceDiscoveryTests.h"
-#import "Source/OIDAuthorizationService.h"
-#import "Source/OIDError.h"
-#import "Source/OIDServiceConfiguration.h"
-#import "Source/OIDServiceDiscovery.h"
+
+#if SWIFT_PACKAGE
+@import AppAuthCore;
+#else
+#import "Source/AppAuthCore/OIDAuthorizationService.h"
+#import "Source/AppAuthCore/OIDError.h"
+#import "Source/AppAuthCore/OIDServiceConfiguration.h"
+#import "Source/AppAuthCore/OIDServiceDiscovery.h"
+#endif
+
+// Ignore warnings about "Use of GNU statement expression extension" which is raised by our use of
+// the XCTAssert___ macros.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wgnu"
 
 /*! @brief The callback signature for @c NSURLSession 's @c dataTaskWithURL:completionHandler:
         method, which we swizzle in @c testFetcher to fake the network response with an OpenID
@@ -43,7 +53,7 @@ typedef NSURLSessionDataTask *(^DataTaskWithURLCompletionImplementation)
 
 /*! @brief A block to be called during teardown.
  */
-typedef void(^TeardownTask)();
+typedef void(^TeardownTask)(void);
 
 /*! @brief Test value for the @c authorizationEndpoint property.
  */
@@ -147,11 +157,11 @@ static NSString *const kIssuerTestExpectedFullDiscoveryURL =
 - (void)testInitializer {
   OIDServiceConfiguration *configuration = [[self class] testInstance];
   XCTAssertEqualObjects(configuration.authorizationEndpoint.absoluteString,
-                        kInitializerTestAuthEndpoint);
+                        kInitializerTestAuthEndpoint, @"");
   XCTAssertEqualObjects(configuration.tokenEndpoint.absoluteString,
                         kInitializerTestTokenEndpoint);
   XCTAssertEqualObjects(configuration.registrationEndpoint.absoluteString,
-                        kInitializerTestRegistrationEndpoint);
+                        kInitializerTestRegistrationEndpoint, @"");
 }
 
 - (void)testIssuer {
@@ -228,12 +238,12 @@ static NSString *const kIssuerTestExpectedFullDiscoveryURL =
     ^(OIDServiceConfiguration *_Nullable serviceConfiguration,
       NSError *_Nullable error) {
       [expectation fulfill];
-      XCTAssertNil(error);
-      XCTAssertNotNil(serviceConfiguration);
+      XCTAssertNil(error, @"");
+      XCTAssertNotNil(serviceConfiguration, @"");
       XCTAssertEqualObjects(serviceConfiguration.tokenEndpoint,
-                            expectedValues.tokenEndpoint);
+                            expectedValues.tokenEndpoint, @"");
       XCTAssertEqualObjects(serviceConfiguration.authorizationEndpoint,
-                            expectedValues.authorizationEndpoint);
+                            expectedValues.authorizationEndpoint, @"");
     };
   [OIDAuthorizationService discoverServiceConfigurationForDiscoveryURL:url
                                                             completion:callback];
@@ -263,8 +273,8 @@ static NSString *const kIssuerTestExpectedFullDiscoveryURL =
     ^(OIDServiceConfiguration *_Nullable serviceConfiguration,
       NSError *_Nullable error) {
       [expectation fulfill];
-      XCTAssertNotNil(error);
-      XCTAssertNil(serviceConfiguration);
+      XCTAssertNotNil(error, @"");
+      XCTAssertNil(serviceConfiguration, @"");
     };
   [OIDAuthorizationService discoverServiceConfigurationForDiscoveryURL:url
                                                             completion:callback];
@@ -304,8 +314,8 @@ static NSString *const kIssuerTestExpectedFullDiscoveryURL =
     ^(OIDServiceConfiguration *_Nullable serviceConfiguration,
       NSError *_Nullable error) {
       [expectation fulfill];
-      XCTAssertNotNil(error);
-      XCTAssertNil(serviceConfiguration);
+      XCTAssertNotNil(error, @"");
+      XCTAssertNil(serviceConfiguration, @"");
     };
   [OIDAuthorizationService discoverServiceConfigurationForDiscoveryURL:url
                                                             completion:callback];
@@ -340,8 +350,8 @@ static NSString *const kIssuerTestExpectedFullDiscoveryURL =
     ^(OIDServiceConfiguration *_Nullable serviceConfiguration,
       NSError *_Nullable error) {
       [expectation fulfill];
-      XCTAssertNotNil(error);
-      XCTAssertNil(serviceConfiguration);
+      XCTAssertNotNil(error, @"");
+      XCTAssertNil(serviceConfiguration, @"");
     };
   [OIDAuthorizationService discoverServiceConfigurationForDiscoveryURL:url
                                                             completion:callback];
@@ -356,9 +366,9 @@ static NSString *const kIssuerTestExpectedFullDiscoveryURL =
   NSData *data = [NSKeyedArchiver archivedDataWithRootObject:configuration];
   OIDServiceConfiguration *unarchived = [NSKeyedUnarchiver unarchiveObjectWithData:data];
 
-  XCTAssertEqualObjects(configuration.authorizationEndpoint, unarchived.authorizationEndpoint);
-  XCTAssertEqualObjects(configuration.tokenEndpoint, unarchived.tokenEndpoint);
-  XCTAssertEqualObjects(configuration.registrationEndpoint, unarchived.registrationEndpoint);
+  XCTAssertEqualObjects(configuration.authorizationEndpoint, unarchived.authorizationEndpoint, @"");
+  XCTAssertEqualObjects(configuration.tokenEndpoint, unarchived.tokenEndpoint, @"");
+  XCTAssertEqualObjects(configuration.registrationEndpoint, unarchived.registrationEndpoint, @"");
 }
 
 /*! @brief Tests the @c NSCopying implementation by round-tripping an instance through the copying
@@ -369,9 +379,11 @@ static NSString *const kIssuerTestExpectedFullDiscoveryURL =
   OIDServiceConfiguration *configuration = [[self class] testInstance];
   OIDServiceConfiguration *unarchived = [configuration copy];
 
-  XCTAssertEqualObjects(configuration.authorizationEndpoint, unarchived.authorizationEndpoint);
-  XCTAssertEqualObjects(configuration.tokenEndpoint, unarchived.tokenEndpoint);
-  XCTAssertEqualObjects(configuration.registrationEndpoint, unarchived.registrationEndpoint);
+  XCTAssertEqualObjects(configuration.authorizationEndpoint, unarchived.authorizationEndpoint, @"");
+  XCTAssertEqualObjects(configuration.tokenEndpoint, unarchived.tokenEndpoint, @"");
+  XCTAssertEqualObjects(configuration.registrationEndpoint, unarchived.registrationEndpoint, @"");
 }
 
 @end
+
+#pragma GCC diagnostic pop

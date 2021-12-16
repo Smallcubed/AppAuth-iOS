@@ -18,7 +18,16 @@
 
 #import <XCTest/XCTest.h>
 
-#import "Source/OIDResponseTypes.h"
+#if SWIFT_PACKAGE
+@import AppAuthCore;
+#else
+#import "Source/AppAuthCore/OIDResponseTypes.h"
+#endif
+
+// Ignore warnings about "Use of GNU statement expression extension" which is raised by our use of
+// the XCTAssert___ macros.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wgnu"
 
 /*! @brief Unit tests for constants in @c OIDResponseTypes.m.
     @remarks Arguably not worth tests for this file, but adding them for consistency, and so that
@@ -29,15 +38,17 @@
 @implementation OIDResponseTypesTests
 
 - (void)testCode {
-  XCTAssertEqualObjects(OIDResponseTypeCode, @"code");
+  XCTAssertEqualObjects(OIDResponseTypeCode, @"code", @"");
 }
 
 - (void)testToken {
-  XCTAssertEqualObjects(OIDResponseTypeToken, @"token");
+  XCTAssertEqualObjects(OIDResponseTypeToken, @"token", @"");
 }
 
 - (void)testIDToken {
-  XCTAssertEqualObjects(OIDResponseTypeIDToken, @"id_token");
+  XCTAssertEqualObjects(OIDResponseTypeIDToken, @"id_token", @"");
 }
 
 @end
+
+#pragma GCC diagnostic pop
